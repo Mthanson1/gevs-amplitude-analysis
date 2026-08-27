@@ -7,3 +7,10 @@ figures_*/
 .venv/
 venv/
 .DS_Store
+
+docs/*
+
+!docs/images/
+!docs/main.tex
+!docs/Sources.bib
+!docs/main.pdf
