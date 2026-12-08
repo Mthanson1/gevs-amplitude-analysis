@@ -66,3 +66,11 @@ def test_memory_cap_clamps_auto_workers(monkeypatch):
 def test_available_memory_probe():
     available = monte_carlo._available_memory_bytes()
     assert available is None or available > 0
+
+def test_max_abs_statistic_and_sdof_parallel_matches_sequential():
+    psd, n_samples, df = _setup()
+    kwargs = dict(statistic="max_abs", method="gaussian", sdof=(40.0, 10.0), show_progress=False)
+    seq = run_monte_carlo(psd, n_samples, df, None, None, 6, seed=5, n_jobs=1, **kwargs)
+    par = run_monte_carlo(psd, n_samples, df, None, None, 6, seed=5, n_jobs=2, **kwargs)
+    np.testing.assert_array_equal(seq, par)
+    assert np.all(seq > 0)

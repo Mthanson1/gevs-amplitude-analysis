@@ -52,3 +52,23 @@ def test_count_exceedances_hand_case():
     signal = np.array([0.5, -2.0, 1.5, -0.4])
     assert count_exceedances(signal, 1.0) == 2
     assert count_exceedances(signal, 2.5) == 0
+
+def test_no_rescale_keeps_psd_variance(flat_setup):
+    # Without target_rms, random-phase synthesis reproduces the PSD integral.
+    _, psd, n_samples, df = flat_setup
+    signal = synthesize_waveform(psd, n_samples, df, rng=np.random.default_rng(4))
+    assert np.var(signal) == pytest.approx(10.0, rel=0.02)
+
+
+def test_gaussian_method_variance_fluctuates_around_psd_integral(flat_setup):
+    _, psd, n_samples, df = flat_setup
+    variances = [np.var(synthesize_waveform(psd, n_samples, df, rng=np.random.default_rng(s), method="gaussian"))
+                 for s in range(20)]
+    assert np.mean(variances) == pytest.approx(10.0, rel=0.03)
+    assert np.std(variances) > 0
+
+
+def test_unknown_method_rejected(flat_setup):
+    _, psd, n_samples, df = flat_setup
+    with pytest.raises(ValueError):
+        synthesize_waveform(psd, n_samples, df, method="nope")

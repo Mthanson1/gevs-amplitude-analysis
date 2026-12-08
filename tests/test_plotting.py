@@ -19,6 +19,12 @@ def test_all_plot_functions_write_png(tmp_path):
         "welch.png": lambda p: plotting.plot_welch_verification(freqs, psd, freqs_welch, psd_welch, p),
         "wave.png": lambda p: plotting.plot_waveform_with_threshold(signal, 1000.0, 3.0, p),
         "mc.png": lambda p: plotting.plot_monte_carlo_distribution(rng.uniform(0, 1e-4, 50), p),
+        "hist_log.png": lambda p: plotting.plot_amplitude_histogram(signal, p, bins=32, sigma=1.0),
+        "maxpk.png": lambda p: plotting.plot_max_peak_distribution(rng.normal(4.5, 0.3, 50), 500.0, 60.0, p, delta=0.3),
+        "sdof.png": lambda p: plotting.plot_sdof_response_psd(freqs, psd, [200.0, 800.0], 10.0, p),
+        "grms.png": lambda p: plotting.plot_grms_vs_fn(freqs_welch, {10.0: psd_welch}, {10.0: psd_welch}, 1.0, p),
+        "design.png": lambda p: plotting.plot_design_chart(freqs_welch, {10.0: psd_welch}, {10.0: psd_welch}, 2.0, p, duration=120),
+        "dur.png": lambda p: plotting.plot_exceedance_vs_duration(np.geomspace(1, 100, 20), [3.0, 5.0], {"a": 100.0}, p),
     }
     for name, make_plot in calls.items():
         path = tmp_path / name

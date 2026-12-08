@@ -26,9 +26,9 @@
 
 
 
-\title{NASA GEVS Random Vibration Amplitude Analysis}
+\title{NASA GEVS Random Vibration Amplitude Analysis: \\ Peak Input and Peak Structural Response}
 \author{Mathew Hanson \\ University of Waterloo Mechanical and Mechatronics Engineering \\ mthanson@uwaterloo.ca}
-\date{July 16, 2026}
+\date{July 16, 2026 (revised December 2026)}
 
 \begin{document}
 
@@ -36,12 +36,12 @@
 
 \section{Abstract}
 
-NASA's General Environmental Verification Standard (GEVS) specifies a random vibration power spectral density (PSD) for generic payload qualification testing, along with a single reported root-mean-square (RMS) acceleration value of 14.1~$g$. This report shows that designing hardware to survive only this RMS level is statistically insufficient, since a random vibration process by definition produces instantaneous accelerations that regularly exceed its RMS value. Using the Wiener--Khinchin theorem, Chebyshev's inequality, and Gaussian tail statistics, we show that a threshold of $5\times$ the GEVS RMS value corresponds to an exceedance probability on the order of $10^{-7}$, while a commonly used $4\times$ threshold corresponds to an exceedance probability roughly two orders of magnitude larger. These analytical results are validated using an IFFT-based time-domain waveform synthesis procedure and confirmed with a 5000-run Monte Carlo simulation using Wilson score confidence intervals. The results support $5\times$RMS, rather than $4\times$RMS, as a statistically defensible preliminary design threshold for hardware subjected to GEVS-level random vibration qualification.\\
+NASA's General Environmental Verification Standard (GEVS) specifies a random vibration power spectral density (PSD) for generic payload qualification, summarized by a single overall level of 14.1~$g_{RMS}$. Designing hardware to that RMS value is insufficient, but the commonly quoted fix, multiplying the \emph{input} RMS by a fixed factor, is also flawed, for two reasons this report quantifies. First, the per-sample probability of exceeding a level (e.g.\ $5.7\times10^{-7}$ at $5\sigma$) is not the probability that a test exceeds it: using Rice's level-crossing formula, the GEVS input reaches $\pm5\sigma$ at least once in a 2-minute qualification test with probability $\approx$54\%, and its expected maximum is 5.05$\sigma$. Second, hardware is loaded by its structural \emph{response}, not by the base input. Modelling a component as a single-degree-of-freedom (SDOF) system, Miles' equation and direct numerical integration show that the response RMS of a $Q=10$ component reaches up to 44~$g$, about 3.1 times the input RMS, and that its expected peak during a test reaches 209~$g$, far above $5\times$ the input RMS (70.7~$g$). These results are validated with Gaussian time-domain synthesis and Monte Carlo simulation of the per-test maximum peak of both input and response, including Vanmarcke's correction for the clumping of crossings in narrowband response. The report concludes that design loads should be derived from the response RMS (Miles' equation or a frequency-response analysis), with a duration-dependent peak factor of roughly 4.5--5 for strength and fatigue-based methods for life, rather than from a multiple of the input RMS.\\
 
-\noindent\textbf{Keywords:} random vibration; power spectral density; NASA GEVS; Wiener--Khinchin theorem; Monte Carlo simulation; spacecraft qualification; Wilson score interval
+\noindent\textbf{Keywords:} random vibration; power spectral density; NASA GEVS; Rice formula; Miles' equation; SDOF response; peak factor; Monte Carlo simulation
 
 \section{Introduction}
-In 2021, the National Aeronautics and Space Administration (NASA) created a document titled \textit{General Environmental Verification Standard (GEVS) for GSFC Flight Programs and Projects}, which outlines verification standards to ensure sufficient workmanship for spacecraft systems and payloads  \cite{NASA_GEVS}. Section 2.4.2.3 of GEVS outlines payload random vibration tests designed to ensure that payloads will not be damaged by potential forces experienced during launch. Although NASA recommends that payloads be subject to vibrational environments similar to those expected of their intended launch vehicle, they also outline a generic vibrational test that can be applied to payloads that lack sufficient launch vehicle load data. Table 2.4-3 in GEVS shows the required power spectral density (PSD) for generic vibrational qualification for payloads with a overall mass $<22.7 kg$. Note that the information from Table 2.4-3 of GEVS has been re-created in Figure \ref{tab:GEVS ASD} and Table \ref{tab:GEVS ASD Table}. GEVS itself labels this quantity an ``Acceleration Spectral Density'' (ASD); this is numerically identical to a PSD expressed in $g^2/Hz$, and the two terms are used interchangeably throughout this report.
+In 2021, the National Aeronautics and Space Administration (NASA) created a document titled \textit{General Environmental Verification Standard (GEVS) for GSFC Flight Programs and Projects}, which outlines verification standards to ensure sufficient workmanship for spacecraft systems and payloads  \cite{NASA_GEVS}. Section 2.4.2.3 of GEVS outlines payload random vibration tests designed to ensure that payloads will not be damaged by potential forces experienced during launch. Although NASA recommends that payloads be subject to vibrational environments similar to those expected of their intended launch vehicle, they also outline a generic vibrational test that can be applied to payloads that lack sufficient launch vehicle load data. Table 2.4-3 in GEVS shows the required power spectral density (PSD) for generic vibrational qualification for payloads with an overall mass $<22.7$~kg, applied for 2 minutes per axis at qualification level. The information from Table 2.4-3 of GEVS has been re-created in Figure \ref{tab:GEVS ASD} and Table \ref{tab:GEVS ASD Table}. GEVS itself labels this quantity an ``Acceleration Spectral Density'' (ASD); this is numerically identical to a PSD expressed in $g^2/Hz$, and the two terms are used interchangeably throughout this report.
 
 \begin{figure}[h!]
 \centering
@@ -56,14 +56,13 @@ In 2021, the National Aeronautics and Space Administration (NASA) created a docu
     width=10cm,
     height=8cm
 ]
-    % Example data points
     \addplot coordinates {
         (20, 0.026)
         (50, 0.16)
         (800, 0.16)
         (2000, 0.026)
     };
-    
+
 \end{loglogaxis}
 \end{tikzpicture}
 \caption{NASA GEVS Random Vibration ASD \cite{NASA_GEVS}}
@@ -85,294 +84,379 @@ In 2021, the National Aeronautics and Space Administration (NASA) created a docu
     \end{tabular}
 \end{table}
 
-While the PSD encodes essential information required to generate the eventual waveform used to qualify payloads, it does not provide designers with a simple threshold that their designs should be able to survive. The inclusion of a root-mean square (RMS) acceleration in GEVS may be misleading to designers that may mistakenly design their payloads to only survive this RMS level of acceleration without accounting for the fact that a significant portion of the instantaneous acceleration will exceed the RMS level. 
+While the PSD encodes the information required to generate a test waveform, it does not give designers a single load to design to. Quoting an overall RMS acceleration can mislead designers into sizing hardware for that RMS level, even though a random process spends a substantial fraction of time above its RMS value.
 
-A related convention, common in industry structural analysis practice, is to approximate a random vibration environment as an equivalent quasi-static load by multiplying the overall RMS acceleration by a factor of three -- the ``three-sigma'' rule, following from the fact that a normal distribution places 99.73\% of its mass within $\pm3\sigma$ \cite{Sarafin1995}. This convention is widely used and referenced (see, e.g., \cite{Sarafin1995}), but the justification typically stops at that single-sample normal-distribution statement. It does not address the substantially higher effective exceedance probability that arises once a random process is sampled millions of times over the course of a multi-minute qualification test. This report addresses that gap directly, deriving and empirically validating the actual exceedance probability associated with a given RMS multiplier over a realistic qualification-test duration. Since the Gaussian tail probability decreases monotonically with increasing multiplier (Section 2), the analysis below, which shows $4\times$RMS to be statistically inadequate, applies with even greater force to the common $3\times$RMS convention.
+A widely used convention in structural analysis is to treat a random vibration environment as an equivalent quasi-static load equal to three times the RMS acceleration, the ``three-sigma'' load \cite{Sarafin1995}. It is important to be precise about what that rule applies to. In practice the $3\sigma$ load is computed from the RMS of the component's \emph{response}, typically estimated with Miles' equation \cite{Miles1954}, not from the RMS of the shaker input. It is then combined with a factor of safety. Its adequacy rests partly on the observation that a single brief peak rarely fails a structure, so fatigue usually governs \cite{Steinberg2000}, not on the single-sample statement that 99.73\% of a Gaussian distribution lies within $\pm3\sigma$. A random process sampled over a multi-minute test \emph{will} exceed $3\sigma$ many times.
 
+An earlier version of this report argued for a ``$5\times$ input RMS'' design threshold based on the per-sample exceedance probability of the input waveform. That argument had two flaws, which this revision corrects:
+\begin{enumerate}
+    \item The per-sample probability depends on the sample rate and is not the probability that a test exceeds a level. The relevant quantity is the probability that the process \emph{reaches} the level at least once during the test, which follows from Rice's level-crossing rate \cite{Rice1945}.
+    \item Hardware is loaded by its structural response, which for a resonant component can be several times the input.
+\end{enumerate}
 
-The goal of this report is to suggest a conservative upper bound of 5× RMS that provides a statistically justified design threshold.
+The goal of this report is therefore to quantify, for the GEVS input, (i) how peak input acceleration scales with test duration, and (ii) how the RMS and expected peak of the response of an SDOF component scale with its natural frequency $f_n$ and amplification factor $Q$, and to compare both with the $3\sigma$ and ``$5\times$ input RMS'' rules.
 
-
-The piecewise definition of the PSD provided in GEVS is included below to explain the integrals proposed in section 2. 
+The piecewise definition of the PSD provided in GEVS is:
 \begin{gather}
-S_{xx}(f)
+S_{xx}(f) =
 \begin{cases}
-0 & \text{, if } f < 20Hz, \\
+0 & \text{, if } f < 20\,\mathrm{Hz}, \\
 0.026(f/20)^{1.98308}  & \text{, if } f \in [20,50) \\
-0.16 & \text{, if } f \in [50,800) \\ 
+0.16 & \text{, if } f \in [50,800) \\
 0.16(f/800)^{-1.98308} & \text{, if } f \in [800,2000] \\
 0 & \text{, if } f > 2000
 \end{cases}
 \end{gather}
+The exponent $1.98308 = \log(0.16/0.026)/\log(50/20)$ is fixed by the rounded breakpoint levels. A nominal $\pm6$~dB/oct slope corresponds to an exponent of exactly 2; the difference changes the overall level by less than 0.2\%.
 
-\section{Wiener-Khinchin Analysis} \hfill
+\section{Input Statistics}
 
-If we assume the applied vibration waveform $x(t)$ is a wide-sense stationary (WSS) random process with autocorrelation function $r_{xx}(\tau)$ and power spectral density (PSD) $S_{xx}(f)$. Under the usual regularity conditions, the Wiener–Khinchin theorem states that $r_{xx}(\tau)$ and $S_{xx}(f)$ form a Fourier transform pair \cite{BendatPiersol}:
+\subsection{Variance via Wiener--Khinchin}
+Assume the applied vibration $x(t)$ is a zero-mean, wide-sense stationary (WSS) Gaussian random process with autocorrelation $r_{xx}(\tau)$ and PSD $S_{xx}(f)$. Under the usual regularity conditions the Wiener--Khinchin theorem states that $r_{xx}(\tau)$ and $S_{xx}(f)$ form a Fourier transform pair \cite{BendatPiersol}:
 \begin{gather}
-S_{xx}(f) = \int_{-\infty}^{\infty} r_{xx}(\tau)\, e^{-i2\pi f \tau}\, d\tau, \\
+S_{xx}(f) = \int_{-\infty}^{\infty} r_{xx}(\tau)\, e^{-i2\pi f \tau}\, d\tau, \qquad
 r_{xx}(\tau) = \int_{-\infty}^{\infty} S_{xx}(f)\, e^{i2\pi f \tau}\, df.
 \end{gather}
-
-In particular, the variance of the process is given by the zero-lag autocorrelation:
-\begin{equation}
-r_{xx}(0) = \sigma^2 = \int_{-\infty}^{\infty} S_{xx}(f)\, df.
-\end{equation}
-
-Using the GEVS PSD definition,
+GEVS publishes a one-sided PSD, so in what follows $S_{xx}(f)$ denotes the one-sided PSD and all integrals run over $f\ge0$. The variance is the zero-lag autocorrelation:
 \begin{align}
-\sigma^2 &= 
+\sigma^2 = r_{xx}(0) &=
 \int_{20}^{50} 0.026\left(\frac{f}{20}\right)^{1.98308} df
 + \int_{50}^{800} 0.16\, df
 + \int_{800}^{2000} 0.16\left(\frac{f}{800}\right)^{-1.98308} df \\
-&= 2.50748 + 120 + 77.3081 \\
-&= 199.81558 \approx 200.
+&= 2.5075 + 120 + 77.3081 = 199.8156\ g^2,
 \end{align}
+so $\sigma = 14.1356\,g$, which GEVS rounds to $14.1\,g_{RMS}$. This report uses $\sigma = 14.1356\,g$ throughout. Earlier versions rescaled the synthesized waveform to exactly 14.1~$g$. That lowered the test level by 0.5\% and made the waveform's variance a consequence of the scaling rather than a check of the synthesis, so it is no longer done.
 
-Thus the RMS acceleration is $\sigma \approx \sqrt{200} = 14.14\,g$, consistent with the GEVS value of $14.1\,g_{\mathrm{RMS}}$. Three closely-spaced RMS figures appear over the course of this report: $14.1\,g$ is the value published by GEVS, $14.14\,g$ is the value recovered from the continuous piecewise-integral form of the PSD above, and (in Section 4.1) $14.1356\,g$ is the RMS of a single discretely-sampled synthesized waveform prior to rescaling. All three agree to within numerical discretization error. The synthesized waveform is rescaled to exactly $14.1\,g_{\mathrm{RMS}}$ so that reported exceedance thresholds remain consistent with the published GEVS value throughout. Since we have already assumed that the amplitude of $x(t)$ has zero mean with a variance of 200, we can use Chebyshev's inequality to find a worst-case upper bound on the probability of an exceedance event. 
-\begin{gather}
-P(|X-\mu|\ge a)\le\frac{\sigma^2}{a^2} \\
-\text{let } \mu = 0, a=5*14.1g_{RMS}=70.5 \\
-\therefore P(|X|\ge70.5)\le \frac{200}{70.5^2}=0.0402 = 4\%
-\end{gather}
-
-Chebyshev's inequality provides a distribution‑agnostic upper bound of 4\%, but the actual exceedance probability for a Gaussian process is orders of magnitude smaller. We can find this probability as a two-sided tail event for zero-mean Gaussian random variable $X\sim \mathscr{N}(0,\sigma^2)$ with event $|X|\ge 5\sigma$.
-\begin{gather}
-    70.5\approx5\sigma=70.71\\
-    \text{Standardize: } Z=\frac{X}{\sigma}\sim\mathscr{N}(0,1)\\
-    P(|X|\ge5\sigma)=P(|Z|\ge5)=2P(Z\ge5)\\
-    P(Z\ge5)=1-\Phi(5)\\
-    \therefore P(|X|\ge5\sigma)=2(1-\Phi(5))\\
-    P(|X|\ge5\sigma)\approx5.73\times10^{-7}=0.000057\%
-\end{gather}
-
-We can see that the Gaussian exceedance analysis is consistent in the sense that the true Gaussian exceedance probability lies well below the Chebyshev upper bound, as expected. A comparison between the Chebyshev upper bound and Gaussian tail probability can be seen for varying multiples of the standard deviation ($\sigma$) in Figure \ref{fig:probability bounds}.
+\subsection{Per-sample tail probability}
+For $X\sim\mathscr{N}(0,\sigma^2)$, the probability that a single instantaneous value exceeds $k\sigma$ in magnitude is
+\begin{equation}
+P(|X|\ge k\sigma) = 2\left(1-\Phi(k)\right),
+\end{equation}
+which gives $2.70\times10^{-3}$, $6.33\times10^{-5}$ and $5.73\times10^{-7}$ for $k=3,4,5$. Chebyshev's inequality bounds the same probability by $1/k^2$ for \emph{any} distribution (4\% at $k=5$; Figure~\ref{fig:probability bounds}). For a Gaussian process this bound is uninformative, and it is shown only for context.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=12cm]{images/Chebyshev_vs_Gaussian.png}
-\caption{Gaussian Tail vs. Chebyshev Bound Comparison. The Gaussian tail probability falls orders of magnitude below the distribution-agnostic Chebyshev bound near $k=5$, indicating the Chebyshev result in Eq.~10 is highly conservative relative to the Gaussian case.}
+\includegraphics[width=10cm]{images/Chebyshev_vs_Gaussian.png}
+\caption{Per-sample Gaussian tail probability vs. the distribution-agnostic Chebyshev bound.}
 \label{fig:probability bounds}
-\end{figure} 
+\end{figure}
 
-\section{Time Domain Validation with IFFT}
+These numbers describe one instant in time. They are \emph{not} the probability that a test exceeds $k\sigma$: a 2-minute test contains on the order of $10^5$ statistically distinct oscillations, so a level with a per-instant probability of $10^{-7}$ can still be reached with high probability. Counting exceeding \emph{samples} does not fix this either, because the count scales with the sample rate and adjacent samples are strongly correlated.
 
-To verify the results of section 1, we can conduct a time domain validation using the IFFT of the PSD. The general steps for this method are: 
+\subsection{Level crossings and the probability of reaching $k\sigma$ during a test}
+For a stationary Gaussian process, Rice's formula gives the mean rate of up-crossings of the level $a=k\sigma$ \cite{Rice1945}:
+\begin{equation}
+\nu_a = \nu_0\, e^{-k^2/2}, \qquad
+\nu_0 = \sqrt{\frac{\int_0^\infty f^2 S_{xx}(f)\,df}{\int_0^\infty S_{xx}(f)\,df}},
+\end{equation}
+where $\nu_0$ is the mean zero up-crossing rate. For the GEVS PSD, numerical integration gives $\nu_0 = 870$~Hz. Counting crossings of both $+k\sigma$ and $-k\sigma$, the mean number of crossings in a test of duration $T$ is
+\begin{equation}
+E[N_k] = 2\nu_0 T e^{-k^2/2}.
+\end{equation}
+At high levels, crossings are rare and approximately independent, so they can be modelled as a Poisson process. The probability that $|x|$ reaches $k\sigma$ at least once during the test, and the corresponding distribution of the maximum, are then
+\begin{equation}
+P\!\left(\max_{0\le t\le T}|x(t)| \ge k\sigma\right) \approx 1-\exp\!\left(-2\nu_0 T e^{-k^2/2}\right).
+\label{eq:pmax}
+\end{equation}
+The expected value of that maximum is given by Davenport's asymptotic formula \cite{Davenport1964}, with $n=2\nu_0T$:
+\begin{equation}
+\frac{E[\max|x|]}{\sigma} \approx \sqrt{2\ln n} + \frac{0.5772}{\sqrt{2\ln n}}.
+\label{eq:davenport}
+\end{equation}
 
-\begin{enumerate}
-    \item Create a single-sided magnitude spectrum from PSD.
-    \item Uniformly select random phase components for each frequency bin.
-    \item Apply IFFT to the constructed Fourier spectrum to obtain a time-domain waveform.
-    \item Parse time-domain waveform and count number of threshold exceedances.
-    \item (Optional) Visualize the amplitude histogram or apply the Welch method to verify PSD.
-\end{enumerate}
+Table~\ref{tab:input theory} evaluates these quantities for the GEVS input over the 2-minute qualification duration, and over 10 minutes for comparison with the earlier version of this report.
 
-Because the PSD is defined only for non‑negative frequencies, we construct a single‑sided magnitude spectrum and then impose Hermitian symmetry to obtain a valid real‑valued time‑domain signal. In order to perform the IFFT of the magnitude spectrum, we must pick a valid sampling frequency that satisfies the Nyquist-Shannon sampling theorem:
-\begin{gather}
-  f_{sample}\ge2*f_{max\_signal}  
-\end{gather}
+\begin{table}[H]
+    \centering
+    \caption{Theoretical input statistics ($\sigma=14.1356\,g$, $\nu_0=870$~Hz)}
+    \label{tab:input theory}
+    \begin{tabular}{c|c|c|c|c}
+        \hline
+        $k$ & Per-sample $P(|X|\ge k\sigma)$ & $E[N_k]$, $T=120$~s & $P(\max\ge k\sigma)$, $T=120$~s & $P(\max\ge k\sigma)$, $T=600$~s \\ \hline
+        3 & $2.70\times10^{-3}$ & 2320 & 100.0\% & 100.0\% \\ \hline
+        4 & $6.33\times10^{-5}$ & 70.1 & 100.0\% & 100.0\% \\ \hline
+        5 & $5.73\times10^{-7}$ & 0.778 & 54.1\% & 98.0\% \\ \hline
+    \end{tabular}
+\end{table}
 
-We simulate a 10‑minute vibration record, which is representative of a typical qualification duration including all axes. The PSD is evaluated numerically on the \texttt{rfft} frequency grid using the piecewise definition in Eq.~1, following the same log-log interpolation approach generalized in the accompanying code repository.\footnote{Complete, tested Python implementation: \url{https://github.com/Mthanson1/gevs-amplitude-analysis}}
+The $5\times$ RMS level is therefore reached in roughly 54\% of 2-minute tests and in 98\% of 10-minute records. The expected maximum input over a 2-minute test is $5.07\sigma$ (Davenport) or $5.05\sigma$ (Vanmarcke correction, Section~\ref{sec:peaks}), about 71~$g$. So $5\times$ the input RMS is close to the \emph{typical} maximum input, not a rarely exceeded bound (Figure~\ref{fig:duration}).
 
-\subsection{Magnitude Spectrum Construction via Parseval}
+\begin{figure}[H]
+\centering
+\includegraphics[width=11cm]{images/Exceedance_vs_Duration.png}
+\caption{Probability that $|x|$ reaches $k\sigma$ at least once, versus test duration (Eq.~\ref{eq:pmax}), for the GEVS input ($\nu_0=870$~Hz) and for the narrowband response of a $f_n=500$~Hz, $Q=10$ component.}
+\label{fig:duration}
+\end{figure}
 
-NASA GEVS provides a single‑sided PSD $S_1(f)$, so we convert it to a two‑sided magnitude spectrum suitable for IFFT. Let $x[n]$ be a real, zero‑mean, discrete signal of length $N$ sampled at $f_s$. 
+\section{Time-Domain Synthesis and Validation}
+
+To check the analytical results above, and to provide a time-domain engine for the response analysis in Section~\ref{sec:sdof}, GEVS-compliant waveforms are synthesized by inverse FFT.
+
+\subsection{Magnitude spectrum construction via Parseval}
+
+Let $x[n]$ be a real, zero-mean, discrete signal of length $N$ sampled at $f_s$.
 NumPy's FFT convention uses an unscaled forward transform and a $1/N$ scaling on the inverse:
 \begin{gather}
 X[k] = \sum_{n=0}^{N-1} x[n] e^{-i2\pi kn/N}, \qquad
 x[n] = \frac{1}{N}\sum_{k=0}^{N-1} X[k] e^{i2\pi kn/N}.
 \end{gather}
-
-Under this convention, Parseval’s theorem becomes
+Under this convention, Parseval's theorem becomes
 \begin{equation}
-\frac{1}{N}\sum_{n=0}^{N-1} |x[n]|^2 
-= \frac{1}{N^2}\sum_{k=0}^{N-1} |X[k]|^2 
+\frac{1}{N}\sum_{n=0}^{N-1} |x[n]|^2
+= \frac{1}{N^2}\sum_{k=0}^{N-1} |X[k]|^2
 = \sigma^2.
 \end{equation}
-
-Define the frequency resolution $\Delta f = f_s/N$.  
-The two‑sided PSD (per Hz) is
-\begin{equation}
-S_2[k] = \frac{1}{N f_s}\,|X[k]|^2.
-\end{equation}
-
-Then
-\begin{equation}
-\sigma^2 
-= \sum_{k=0}^{N-1} S_2[k]\,\Delta f,
-\end{equation}
-which is the discrete analogue of $\sigma^2 = \int S_{xx}(f)\,df$. 
-
-For a real signal, the spectrum is conjugate‑symmetric, so we define the single‑sided PSD for $0 \le k \le N/2$:
+With frequency resolution $\Delta f = f_s/N$, the two-sided PSD (per Hz) is $S_2[k] = |X[k]|^2/(N f_s)$, so that $\sigma^2 = \sum_{k=0}^{N-1} S_2[k]\,\Delta f$, the discrete analogue of $\sigma^2 = \int S_{xx}(f)\,df$.
+For a real signal the spectrum is conjugate-symmetric, so the single-sided PSD for $0 \le k \le N/2$ is
 \begin{gather}
 S_1[0] = S_2[0], \qquad
 S_1[k] = 2S_2[k] \ (1 \le k \le N/2-1), \qquad
-S_1[N/2] = S_2[N/2].
+S_1[N/2] = S_2[N/2],
 \end{gather}
-
-Thus the variance may also be written as (proof in appendix)
-\begin{equation}
-\sigma^2 = \sum_{k=0}^{N/2} S_1[k]\,\Delta f.
-\end{equation}
-
-Solving for the Fourier magnitude of the positive‑frequency bins:
+and $\sigma^2 = \sum_{k=0}^{N/2} S_1[k]\,\Delta f$ (proof in the appendix). For the interior bins, solving for the Fourier magnitude gives
 \begin{equation}
 S_1[k] = \frac{2}{N f_s}|X[k]|^2
 \quad\Rightarrow\quad
 |X[k]| = N\sqrt{\frac{S_1[k]\Delta f}{2}}.
+\label{eq:magnitude}
 \end{equation}
+The GEVS PSD is zero at the DC and Nyquist bins, so their different scaling has no effect.
 
-This expression provides the magnitude spectrum used to synthesize a time‑domain waveform from the GEVS single‑sided PSD, via the \texttt{build\_psd} and \texttt{synthesize\_waveform} functions in the accompanying repository. Random phases are then applied to each bin, and the inverse FFT produces a real Gaussian time‑domain signal due to the central limit theorem. Since each time sample is a sum of many independent sinusoidal components with random phase, the resulting amplitude distribution is Gaussian.
+\subsection{Random coefficients}
+Two ways of randomizing the spectrum are common:
+\begin{itemize}
+    \item \textbf{Random-phase multisine:} fixed magnitudes from Eq.~\ref{eq:magnitude} with independent uniform phases. Its RMS is identical in every realization (by Parseval) and its amplitude is strictly bounded by $\frac{2}{N}\sum_k|X[k]|$. It is Gaussian only asymptotically, by the central limit theorem. The CLT controls the bulk of the distribution, but the Berry--Esseen error bound is far larger than the $10^{-7}$ tail probabilities of interest here, so this method's tails are not guaranteed Gaussian.
+    \item \textbf{Gaussian coefficients:} $X[k] = N\sqrt{S_1[k]\Delta f/2}\;c_k$ with $c_k$ independent standard complex Gaussian ($E|c_k|^2=1$), so magnitudes are Rayleigh-distributed and phases uniform. Each realization is then \emph{exactly} a sample of a stationary Gaussian process with the target PSD (periodic with period $T$). Its variance fluctuates around $\sigma^2$ from realization to realization, as it would for a real random process.
+\end{itemize}
+This report uses Gaussian coefficients with no RMS rescaling. The realized mean, variance, PSD and tail behaviour are therefore genuine checks of the synthesis rather than imposed values. The waveform is obtained with NumPy's \texttt{irfft}, at $f_s=20$~kHz (10 samples per cycle at 2~kHz, which keeps sampled peaks within about 1\% of the continuous-time peak) and $T=120$~s, the GEVS qualification duration per axis.\footnote{Complete, tested Python implementation: \url{https://github.com/Mthanson1/gevs-amplitude-analysis}}
 
-After the complete Fourier transfer $X[k]$ has been constructed, we can use NumPy's irfft function to reconstruct one potential time-domain waveform that could be used for NASA GEVS qualification. A slight scaling is applied to correct any discrepancies between the computed RMS value (Typ. 14.1356 g) and the provided value of 14.1 g. Scaling preserves the PSD shape because it multiplies the entire spectrum by a constant. We can then validate the time-domain waveform by analyzing the standard deviation and the mean of the amplitude distribution. Based on the PSD provided by NASA, the histogram should approximate a Gaussian distribution with variance $\approx$ 200. The amplitude distribution for one potential time-domain waveform can be seen in Figure \ref{fig:example amplitude hist}.
+\subsection{Single-realization validation}
+Figure~\ref{fig:example amplitude hist} compares the amplitude histogram of one realization with $\mathscr{N}(0,\sigma^2)$ on a logarithmic density axis, so agreement can be judged in the tails and not only in the core. Figure~\ref{fig:example welch plot} shows that Welch's method recovers the input PSD, and Figure~\ref{fig:example time-domain waveform} shows the waveform against the $\pm5\sigma$ levels. Table~\ref{tab:Sim Result} summarizes the checks. The level-crossing counts, which do not depend on the sample rate, are the quantity predicted by Rice's formula.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=12cm]{images/GEVS_Sim_Hist.png}
-\caption{Example Amplitude Histogram. The approximately Gaussian shape confirms the central-limit-theorem assumption underlying the random-phase waveform synthesis method.}
+\includegraphics[width=10cm]{images/GEVS_Sim_Hist.png}
+\caption{Amplitude histogram of one 2-minute realization (log density) with the $\mathscr{N}(0,\sigma^2)$ PDF overlaid.}
 \label{fig:example amplitude hist}
-\end{figure} 
-
-Additionally, we can use Welch's method to compare the PSD of the time-domain waveform to the PSD provided by NASA's GEVS. Welch’s method should reproduce the input PSD within statistical tolerance. An example of Welch's method applied to a potential time-domain waveform can be seen in Figure \ref{fig:example welch plot}.
+\end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=12cm]{images/GEV_Sim_Welch.png}
-\caption{Example Welch Analysis of Time-Domain Waveform. Close agreement between the Welch-estimated PSD and the input GEVS PSD confirms correct waveform synthesis.}
+\includegraphics[width=10cm]{images/GEV_Sim_Welch.png}
+\caption{Welch-estimated PSD of the synthesized waveform vs. the GEVS input PSD.}
 \label{fig:example welch plot}
-\end{figure} 
-
-Lastly, we can visualize the entire possible 10-minute waveform to see that the majority of the waveform is kept within the bounds defined by the threshold. 
+\end{figure}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=12cm]{images/GEV_Sim_Waveform.png}
-\caption{Example Time-Domain Waveform with Thresholds Plotted. The waveform remains within the $\pm5\times$RMS bounds for nearly its entire 10-minute duration, consistent with the predicted exceedance probability of $5.7\times10^{-7}$.}
+\caption{One 2-minute realization with the $\pm5\sigma$ levels marked.}
 \label{fig:example time-domain waveform}
 \end{figure}
 
-A summary of simulation results for the above figures can be seen in Table \ref{tab:Sim Result}:
-
 \begin{table}[H]
     \centering
-    \caption{Example Simulation Results}
+    \caption{Single-realization validation ($T=120$~s, $f_s=20$~kHz, $N=2.4\times10^6$)}
     \label{tab:Sim Result}
-    \begin{tabular}{c|c}
+    \begin{tabular}{c|c|c}
         \hline
-        \textbf{Statistical Property} & \textbf{Value} \\ \hline
-        Number of Exceedance Events & 3 \\ \hline
-        Empirical Exceedance Probability & 0.00005\% \\ \hline
-        Computed RMS & 14.13561 \\ \hline
-        Amplitude Mean $\bar{x}$ & 6.5359e-19 \\ \hline
-        Amplitude Variance $\sigma^2$ & 198.81 \\ \hline
-        PSD $R^2$ error & 0.9998982 \\ \hline
+        \textbf{Quantity} & \textbf{Simulated} & \textbf{Theory} \\ \hline
+        Mean ($g$) & $-1.0\times10^{-18}$ & 0 \\ \hline
+        Variance ($g^2$) & 200.14 & 199.82 \\ \hline
+        Largest $|x|/\sigma$ & 5.12 & $E=5.05$ \\ \hline
+        Samples with $|x|>3\sigma$ & 6512 & 6479.5 \\ \hline
+        Excursions above $|x|=3\sigma$ & 2234 & 2319.9 \\ \hline
+        Samples with $|x|>4\sigma$ & 167 & 152.0 \\ \hline
+        Excursions above $|x|=4\sigma$ & 71 & 70.1 \\ \hline
+        Samples with $|x|>5\sigma$ & 2 & 1.4 \\ \hline
+        Excursions above $|x|=5\sigma$ & 1 & 0.8 \\ \hline
+        Welch PSD $R^2$ (20--2000~Hz) & 0.9928 & 1 \\ \hline
+        Median Welch/input PSD ratio & 1.001 & 1 \\ \hline
     \end{tabular}
 \end{table}
 
-All values are within their expected limits including the variance, probability of exceedance and PSD error. The empirical exceedance probability also matches the theoretical Gaussian exceedance probability of $5.7\times 10^{-7}$.
+The mean is not an independent check: it is zero because the DC bin is zero. The variance, PSD, sample counts and crossing counts do agree with theory within the scatter expected from a single realization. The $\pm4\sigma$ and $\pm5\sigma$ counts are Poisson-distributed with small means, so individual counts vary widely from run to run. This is why the Monte Carlo below targets the per-test maximum directly.
 
-
-\section{Monte-Carlo Simulation and Confidence Interval}
-Since the proposed model in the previous section uses randomly sampled variables for constructing the phase angles of the Fourier transform $X[k]$, we can perform a Monte-Carlo analysis to build a confidence interval to further support our results. A Monte-Carlo simulation was used to create a sampling distribution of the estimated exceedance probability to evaluate uncertainty in the models output due to randomness of the inputs. The model's probability of exceedance events was approximated with the following formula:
-\[
-P_{model}(|x(t)|\ge 70.5) = \frac{n_{exceedance}}{n_{total}}
-\]
-
-After 5000 iterations, a sampling distribution of the estimated exceedance probability was produced that can be seen in Figure \ref{fig:probability} below:
+\subsection{Monte Carlo: per-test maximum input peak}
+\label{sec:input mc}
+For each of 2000 independent realizations, the largest value of $|x|/\sigma$ in the 2-minute record was recorded. The resulting distribution of the per-test maximum is compared with the extreme-value distribution implied by Eq.~\ref{eq:pmax} in Figure~\ref{fig:input max}. Table~\ref{tab:input mc} reports the fraction of simulated tests in which $|x|$ reached $k\sigma$, with 95\% Wilson score intervals \cite{Wilson1927} (the tests are independent Bernoulli trials).
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=10cm]{images/Monte_Carlo_Sim_of_GEVs.png}
-\caption{Monte-Carlo Distribution. The sampling distribution is tightly clustered around the theoretical Gaussian exceedance probability of $5.7\times10^{-7}$ across all 5000 realizations.}
-\label{fig:probability}
+\includegraphics[width=10cm]{images/Input_Max_Peak_MC.png}
+\caption{Distribution of the per-test maximum input $\max|x|/\sigma$ over 2000 simulated 2-minute tests, with the Rice/Poisson and Vanmarcke extreme-value densities.}
+\label{fig:input max}
 \end{figure}
-
-We can use the mean, standard deviation and sample size of the truncated distribution to construct a 95\% confidence interval of the mean.
-\begin{gather}
-CI_{95\%} = \bar{x} \pm z_{0.975}*\frac{s}{\sqrt{n}} \text{, where } z_{0.975}=1.96\\
-\therefore SE = \frac{s}{\sqrt{n}}=\frac{3.6\times10^{-7}}{\sqrt{5000}}\approx 5.09\times10^{-9}\\
-\Rightarrow CI_{95\%}\approx[0.000056\%,0.000058\%]
-\end{gather}
-
-We can also compute a 95\% confidence interval that the probability of exceedance events will be under a certain number of events. For example, if we want to find the probability of less than 1 in 1 million exceedance events we need to find $P(X\le0.0001\%)$. A 10‑minute record sampled at 10 kHz contains 6 million samples. For convenience, we evaluate exceedance rates per 1 million samples, which corresponds to the order of magnitude of the highest‑frequency cycles in the GEVS band. We can use methods like the Wilson score interval \cite{Wilson1927} or Clopper-Pearson (binomial on indicator $I(p_i<0.0001\%)$) to build a confidence interval for our probability if we count how many samples fall below the indicator. Because exceedance events are rare, the binomial distribution is highly skewed, and the Wilson interval provides better coverage than the normal approximation.
-\begin{gather}
-    k=\#\{p_i<0.0001\%\}\\
-    \hat{p}\approx k/n
-\end{gather}
-using the Wilson interval for a binomial proportion:
-\begin{gather}
-    \hat{p}_{W}=\frac{\hat{p}+\frac{z^2}{2n}}{1+\frac{z^2}{n}} \text{, }HW_W =\frac{z}{1+\frac{z^2}{n}}\sqrt{\frac{\hat{p}(1-\hat{p})}{n}+\frac{z^2}{4n^2}}
-\end{gather}
-
-A summary of these calculations can be seen in Table \ref{tab:Stat analysis} below:
 
 \begin{table}[H]
     \centering
-    \caption{Monte-Carlo Statistical Analysis}
-    \label{tab:Stat analysis}
-    \begin{tabular}{c|c}
+    \caption{Monte Carlo of the per-test maximum input peak (2000 tests, $T=120$~s)}
+    \label{tab:input mc}
+    \begin{tabular}{c|c|c}
         \hline
-        \textbf{Statistical Property} & \textbf{Value} \\ \hline
-        Num. Samples (N) & 5000 \\ \hline
-        Mean ($\bar{x}, \mu$) & 0.000057\% \\ \hline
-        Std. Dev. ($s, \sigma$) & 0.000036\% \\ \hline
-        $z_{0.975}$ & 1.96 \\ \hline
-         $CI_{95\%}[\bar{x}]$ & [0.000056\%,0.000058\%] \\ \hline
-        $k$ & 4569 \\ \hline
-        $P(X\le0.0001\%) \approx \hat{p}$ & 0.9138 \\ \hline
-        $\hat{p}_W$ & 0.9135 \\ \hline
-        $HW_W$ & 0.0078 \\ \hline
-        $CI_{95\%}[\hat{p}]$ & [0.906,0.921] \\ \hline
+        \textbf{Quantity} & \textbf{Monte Carlo (95\% CI)} & \textbf{Theory} \\ \hline
+        Mean $\max|x|/\sigma$ & 5.052 [5.041, 5.063] & 5.07 (Davenport), 5.05 (Vanmarcke) \\ \hline
+        Tests reaching 3$\sigma$ & 100.0\% [99.8\%, 100.0\%] & 100.0\% \\ \hline
+        Tests reaching 4$\sigma$ & 100.0\% [99.8\%, 100.0\%] & 100.0\% \\ \hline
+        Tests reaching 5$\sigma$ & 54.4\% [52.3\%, 56.6\%] & 54.1\% \\ \hline
     \end{tabular}
 \end{table}
-\subsection{Analysis of Using Smaller Threshold}
-The same Monte-Carlo analysis was conducted using a smaller threshold of 4$\times$ the RMS value provided by GEVS. The resulting histogram can be seen in Figure \ref{fig:probability 4x}: 
+
+The simulation matches the analytical extreme-value result. Since the synthesis is Gaussian by construction, this Monte Carlo verifies the crossing-rate model (Eq.~\ref{eq:pmax}) and the code. It does not independently establish anything about real test environments.
+
+\section{SDOF Response and Miles' Equation}
+\label{sec:sdof}
+
+\subsection{The SDOF model}
+In preliminary design, a component or subassembly is often idealized as a mass $m$ on a spring $k$ and damper $c$ attached to the base that the shaker drives. Its natural frequency and amplification factor are
+\begin{equation}
+f_n = \frac{1}{2\pi}\sqrt{\frac{k}{m}}, \qquad Q = \frac{1}{2\zeta}, \qquad \zeta = \frac{c}{2\sqrt{km}}.
+\end{equation}
+$Q\approx10$ ($\zeta=5\%$) is a common preliminary assumption for bolted metallic structures. A multi-mode structure can be treated one dominant mode at a time, usually starting with the fundamental mode.
+
+\subsection{Transmissibility and response PSD}
+For base acceleration $x(t)$, the absolute acceleration $y(t)$ of the mass has frequency response, with $r=f/f_n$,
+\begin{equation}
+H(f) = \frac{1+i2\zeta r}{1-r^2+i2\zeta r}, \qquad
+|H(f)|^2 = \frac{1+(2\zeta r)^2}{(1-r^2)^2+(2\zeta r)^2}.
+\end{equation}
+$|H|^2\approx1$ well below resonance, $|H|^2 = 1+Q^2$ at $r=1$, and $|H|^2<1$ above $r=\sqrt2$. Because $y$ is a linear filtering of a Gaussian process, it is itself Gaussian, with PSD
+\begin{equation}
+S_{yy}(f) = |H(f)|^2 S_{xx}(f).
+\end{equation}
+For lightly damped systems, $S_{yy}$ is narrowband, concentrated within roughly $f_n/Q$ of $f_n$ (Figure~\ref{fig:sdof psd}).
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=10cm]{images/Monte_Carlo_Sim_threshold_4x.png}
-\caption{Monte-Carlo Distribution for 4$\times$ Threshold. Exceedance rates are consistently around two orders of magnitude higher than the 5$\times$ case shown in Figure \ref{fig:probability}.}
-\label{fig:probability 4x}
+\includegraphics[width=10cm]{images/SDOF_Response_PSD.png}
+\caption{GEVS input PSD and SDOF response PSDs for several natural frequencies ($Q=10$).}
+\label{fig:sdof psd}
 \end{figure}
 
-It is readily apparent that using an RMS multiplier smaller than 5$\times$ will result in a "rule-of-thumb" estimate that does not properly encapsulate the maximum forces the device under test may experience. 
-Based on the statistical analysis summarized in Table \ref{tab:Stat analysis 4x}, we can say with 95\% confidence that there will be an average of 63 exceedance events for 1 million cycles when using a 4$\times$ threshold. This corresponds to an exceedance probability approximately 100 times larger than the 5$\times$ RMS threshold, demonstrating that 4$\times$ RMS does not provide a conservative design margin. Note that Table \ref{tab:Stat analysis 4x} does not repeat the Wilson-interval statistic $P(X\le0.0001\%)$ reported in Table \ref{tab:Stat analysis}: because the mean 4$\times$ exceedance rate ($\approx0.0063\%$) already lies roughly 60 times above the 0.0001\% indicator threshold, essentially none of the 5000 Monte Carlo realizations satisfy $p_i<0.0001\%$, making that particular statistic trivially uninformative for the 4$\times$ case. The $CI_{95\%}[\bar{x}]$ row remains the relevant apples-to-apples comparison against the 5$\times$ result in Table \ref{tab:Stat analysis}.
+\subsection{Miles' equation}
+The response variance is $\sigma_y^2 = \int_0^\infty |H(f)|^2 S_{xx}(f)\,df$. If $S_{xx}$ is approximately constant across the resonance band and damping is light, $S_{xx}(f_n)$ can be taken outside the integral. The remaining integral evaluates to $\int_0^\infty |H|^2 df \approx \frac{\pi}{2} f_n Q$ (appendix), which gives Miles' equation \cite{Miles1954}:
+\begin{equation}
+G_{RMS} = \sigma_y \approx \sqrt{\frac{\pi}{2}\, f_n\, Q\, S_{xx}(f_n)}.
+\label{eq:miles}
+\end{equation}
+Figure~\ref{fig:grms} compares Eq.~\ref{eq:miles} with direct numerical integration of $|H|^2S_{xx}$ for $Q=5,10,20$. The two agree closely on the flat 50--800~Hz plateau. Miles' equation deviates near the band edges and on the sloped segments, where $S_{xx}$ is not flat across the resonance and where the off-resonance (quasi-static) contribution of the broadband input is no longer negligible. Table~\ref{tab:response} lists representative values. A time-domain check, filtering one synthesized input realization through $H(f)$ at $f_n=500$~Hz, $Q=10$, gave a response RMS of 35.50~$g$ against 35.49~$g$ from integrating the response PSD.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=10cm]{images/GRMS_vs_fn.png}
+\caption{SDOF response RMS vs. natural frequency: numerical integration (lines) and Miles' equation (markers). The dashed line is the input RMS.}
+\label{fig:grms}
+\end{figure}
 
 \begin{table}[H]
     \centering
-    \caption{Monte-Carlo Statistical Analysis (4$\times$ Threshold)}
-    \label{tab:Stat analysis 4x}
-    \begin{tabular}{c|c}
+    \caption{SDOF response RMS to the GEVS input ($Q=10$)}
+    \label{tab:response}
+    \begin{tabular}{c|c|c|c|c|c}
         \hline
-        \textbf{Statistical Property} & \textbf{Value} \\ \hline
-        Num. Samples (N) & 5000 \\ \hline
-        Mean ($\bar{x}, \mu$) & 0.006330\% \\ \hline
-        Std. Dev. ($s, \sigma$) & 0.0004\% \\ \hline
-         $CI_{95\%}[\bar{x}]$ & [0.0063189\%,0.0063411\%] \\ \hline
+        $f_n$ (Hz) & $S_{xx}(f_n)$ ($g^2/Hz$) & $G_{RMS}$ numerical ($g$) & $G_{RMS}$ Miles ($g$) & Miles error & $G_{RMS}/\sigma_x$ \\ \hline
+        100 & 0.160 & 15.74 & 15.85 & +0.7\% & 1.11 \\ \hline
+        200 & 0.160 & 22.40 & 22.42 & +0.1\% & 1.58 \\ \hline
+        500 & 0.160 & 35.49 & 35.45 & -0.1\% & 2.51 \\ \hline
+        1000 & 0.103 & 41.46 & 40.18 & -3.1\% & 2.93 \\ \hline
     \end{tabular}
 \end{table}
+
+For components with natural frequencies within the GEVS band, the response RMS alone is one to three times the input RMS. A threshold expressed as a multiple of the input RMS does not account for this amplification, however large the multiple.
+
+\section{Peak Response and Test Duration}
+\label{sec:peaks}
+
+\subsection{Narrowband peak statistics}
+The response is a narrowband Gaussian process. Its zero up-crossing rate is $\nu_{0,y}\approx f_n$, computed exactly from $S_{yy}$ using Rice's formula, and its peaks are approximately Rayleigh-distributed, $P(\text{peak}>k\sigma_y)\approx e^{-k^2/2}$. Equations~\ref{eq:pmax} and \ref{eq:davenport} apply with $\nu_0\to\nu_{0,y}$.
+
+For a narrowband process, however, crossings of a high level occur in clumps on successive cycles while the envelope is high, so the Poisson assumption behind Eq.~\ref{eq:pmax} overstates the number of independent excursions. Vanmarcke's correction \cite{Vanmarcke1975} accounts for this through the bandwidth parameter
+\begin{equation}
+\delta = \sqrt{1-\frac{m_1^2}{m_0 m_2}}, \qquad m_i = \int_0^\infty f^i S(f)\,df,
+\end{equation}
+giving the distribution of the maximum
+\begin{equation}
+P\!\left(\max|y|<k\sigma_y\right) \approx \left(1-e^{-k^2/2}\right)\exp\!\left[-2\nu_{0}T\,\frac{1-\exp\!\left(-\sqrt{\pi/2}\,\delta^{1.2}k\right)}{e^{k^2/2}-1}\right],
+\end{equation}
+from which the expected maximum is obtained by numerical integration. For the broadband input, $\delta=0.55$ and the correction is negligible. For the $Q=10$ responses, $\delta\approx0.21$ and the correction lowers the expected peak by about 2--3\%.
+
+\subsection{Monte Carlo of the per-test maximum response}
+For each $f_n$ in Table~\ref{tab:response}, 1000 independent input realizations were synthesized, filtered through $H(f)$ in the frequency domain (exact for the periodic synthesized records), and the largest $|y|/\sigma_y$ in each 2-minute record was recorded. Figure~\ref{fig:response max} shows the distribution for $f_n=500$~Hz. Table~\ref{tab:response peaks} compares the mean simulated peak factor with Davenport's and Vanmarcke's estimates, and reports the fraction of tests in which the response reached $k\sigma_y$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=10cm]{images/Response_Max_Peak_MC.png}
+\caption{Distribution of the per-test maximum response $\max|y|/\sigma_y$ for $f_n=500$~Hz, $Q=10$, over 1000 simulated 2-minute tests.}
+\label{fig:response max}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \caption{Per-test maximum SDOF response ($Q=10$, $T=120$~s, 1000 tests per $f_n$; Monte Carlo values with 95\% CI)}
+    \label{tab:response peaks}
+    \begin{tabular}{c|c|c|c|c|c}
+        \hline
+        $f_n$ (Hz) & $\nu_{0,y}$ (Hz) & Mean $\max|y|/\sigma_y$ & Davenport & Vanmarcke & Mean peak ($g$) \\ \hline
+        100 & 101 & 4.523 [4.506, 4.540] & 4.623 & 4.493 & 71 \\ \hline
+        200 & 200 & 4.697 [4.680, 4.714] & 4.768 & 4.647 & 105 \\ \hline
+        500 & 494 & 4.894 [4.876, 4.911] & 4.953 & 4.832 & 174 \\ \hline
+        1000 & 948 & 5.041 [5.024, 5.057] & 5.083 & 4.980 & 209 \\ \hline
+    \end{tabular}
+\end{table}
+
+\begin{table}[H]
+    \centering
+    \caption{Fraction of simulated 2-minute tests in which the response reached $k\sigma_y$ (95\% Wilson CI; Poisson theory in parentheses)}
+    \label{tab:response frac}
+    \begin{tabular}{c|c|c|c}
+        \hline
+        $f_n$ (Hz) & $k=3$ & $k=4$ & $k=5$ \\ \hline
+        100 & 100.0\% [99.6\%, 100.0\%] (100\%) & 99.3\% [98.6\%, 99.7\%] (100\%) & 6.5\% [5.1\%, 8.2\%] (9\%) \\ \hline
+        200 & 100.0\% [99.6\%, 100.0\%] (100\%) & 100.0\% [99.6\%, 100.0\%] (100\%) & 13.2\% [11.2\%, 15.4\%] (16\%) \\ \hline
+        500 & 100.0\% [99.6\%, 100.0\%] (100\%) & 100.0\% [99.6\%, 100.0\%] (100\%) & 29.4\% [26.7\%, 32.3\%] (36\%) \\ \hline
+        1000 & 100.0\% [99.6\%, 100.0\%] (100\%) & 100.0\% [99.6\%, 100.0\%] (100\%) & 50.0\% [46.9\%, 53.1\%] (57\%) \\ \hline
+    \end{tabular}
+\end{table}
+
+The Monte Carlo means fall between the Vanmarcke and Davenport estimates in every case: Davenport's Poisson estimate is slightly conservative because of crossing clumping, and Vanmarcke's correction slightly overcorrects. Both bracket the simulation to within about 1.5\%. In every case the response reaches $4\sigma_y$ in essentially every test, and the expected maximum is about $4.5\sigma_y$ to $5\sigma_y$.
+
+\subsection{Design chart}
+Combining the numerically integrated $\sigma_y$ with the Davenport peak factor gives the expected maximum response during a 2-minute GEVS test as a function of $f_n$ and $Q$ (Figure~\ref{fig:design chart}). The $3\sigma_y$ quasi-static load and the ``$5\times$ input RMS'' level (70.7~$g$) are shown for comparison. Davenport's estimate is used because it is the slightly conservative of the two. Except for low-frequency, lightly amplified components, the expected peak response exceeds $5\times$ the input RMS, by up to about a factor of three.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=11cm]{images/Design_Chart.png}
+\caption{Expected maximum SDOF response during a 2-minute GEVS test (solid) and the $3\sigma_y$ response load (dashed), vs. natural frequency, for $Q=5,10,20$. The dotted line is $5\times$ the input RMS.}
+\label{fig:design chart}
+\end{figure}
+
+\section{Relation to Design Practice}
+\begin{itemize}
+    \item \textbf{Use the response, not the input.} Design loads should start from $\sigma_y$, either from Miles' equation (Eq.~\ref{eq:miles}) for a quick estimate or from a frequency-response analysis of the structural model. A multiple of the input RMS can be either unconservative (resonant components) or overly conservative (components with $f_n$ well above 2~kHz, which simply follow the base).
+    \item \textbf{Interpret $3\sigma_y$ correctly.} The $3\sigma_y$ quasi-static load is exceeded many times in every test. Tables~\ref{tab:response peaks} and \ref{tab:response frac} show peaks of about $4.5\sigma_y$ are typical. The rule remains in use because it is combined with a factor of safety, because a single brief peak seldom causes yield or ultimate failure in ductile structures, and because random vibration failures are predominantly fatigue failures. Where brittle materials, bonded joints, or peak-sensitive items (e.g.\ relays, optics alignment) are involved, the duration-dependent peak factor of Eq.~\ref{eq:davenport} is the more appropriate multiplier.
+    \item \textbf{Fatigue.} For a narrowband response, Steinberg's three-band method assigns 68.3\%, 27.1\% and 4.33\% of the $f_nT$ response cycles to the $1\sigma_y$, $2\sigma_y$ and $3\sigma_y$ stress levels, which are then combined with the material S--N curve via Miner's rule \cite{Steinberg2000}. For example, a 500~Hz component accumulates about $6\times10^4$ cycles per axis in a 2-minute test.
+    \item \textbf{Displacement.} The relative displacement RMS of the SDOF system is approximately $\sigma_y g/(2\pi f_n)^2$. This governs clearance checks and stress in compliant mounts.
+\end{itemize}
 
 \section{Limitations}
 
-This analysis is intended as a preliminary design guideline and is subject to several simplifying assumptions worth stating explicitly:
-
 \begin{itemize}
-    \item \textbf{Single-realization sensitivity.} The exceedance count reported in Table \ref{tab:Sim Result} (3 events) is drawn from a single random-phase realization of the synthesized waveform. Exceedance counts at this rate are inherently noisy at the scale of one 10-minute record, which is precisely why the Monte-Carlo analysis in Section 4 is needed to characterize the sampling distribution rather than relying on any single simulated run.
-    \item \textbf{Gaussian, wide-sense-stationary assumption.} The entire analysis assumes the vibration amplitude is a zero-mean, WSS Gaussian random process. Real launch and test environments can include non-Gaussian transients, such as pyrotechnic shock events, resonant amplification at structural natural frequencies, or test-fixture nonlinearities, that can increase tail probabilities beyond what is predicted here.
-    \item \textbf{Uniaxial treatment.} GEVS qualification testing is performed sequentially along three orthogonal axes. This report analyzes a single axis in isolation and does not address correlated or simultaneous multi-axis loading effects on peak response.
-    \item \textbf{Flat-PSD, random-phase synthesis.} The IFFT synthesis method assigns independent, uniformly random phases to each frequency bin, which is well justified for reproducing the aggregate amplitude statistics of the input PSD via the central limit theorem, but does not model structural resonances at specific frequencies within the qualification band that could produce localized amplification not captured by the flat-PSD assumption.
-    \item \textbf{Not a substitute for qualification testing.} The 5×RMS threshold proposed here is a statistically-motivated rule-of-thumb for preliminary design margin, not a replacement for full GEVS qualification testing or a structural analysis specific to a given payload's mass, mounting configuration, and resonant frequencies.
+    \item \textbf{Single-mode idealization.} Real structures have multiple modes. Closely spaced or strongly coupled modes require a full frequency-response analysis rather than independent SDOF estimates.
+    \item \textbf{Uncertain $Q$.} $Q$ is an assumption until measured (e.g.\ in a low-level sine survey). The results scale approximately as $\sqrt{Q}$ and should be treated as a sensitivity study in $Q$.
+    \item \textbf{Miles' assumptions.} Eq.~\ref{eq:miles} assumes a flat input across the resonance band and neglects off-resonance response. Numerical integration of $|H|^2S_{xx}$, as used for the design chart, removes these assumptions.
+    \item \textbf{Fixed, rigid base.} The analysis assumes the shaker imposes the specified acceleration regardless of the payload. In practice, the payload's apparent mass notches the input at its resonances, and force-limited testing deliberately reduces the input there \cite{NASA_HDBK_7004}, which lowers the response relative to this analysis.
+    \item \textbf{Gaussian, stationary input.} Real test environments can include non-Gaussian content and nonlinearities. Conversely, vibration controllers commonly clip the drive signal at a fixed multiple of its RMS (typically no lower than $3\sigma$), which truncates the extreme input peaks considered in Section~2. The clipping level used by a given test facility should be confirmed before relying on input-peak statistics.
+    \item \textbf{Uniaxial treatment.} GEVS testing is performed sequentially along three orthogonal axes. Each axis is analysed here independently, for 2 minutes.
+    \item \textbf{Sampled peaks.} Peaks are taken from waveforms sampled at 20~kHz, which can underestimate the continuous-time maximum by up to about 1\% for the highest-frequency content.
 \end{itemize}
 
 \section{Conclusions}
 
-This report outlined an argument for using 5× the RMS value of the GEVS random vibration test PSD as a practical “rule‑of‑thumb” for preliminary design calculations. A mathematical analysis using the Wiener–Khinchin theorem and Chebyshev’s inequality showed that the probability of the random vibration waveform \(x(t)\) exceeding 5× the RMS value is extremely small. This claim was supported by a Python model that leverages the relationship between the Fourier transform \(X[k]\) and the PSD to synthesize representative time‑domain waveforms, which seldom exceed the 5× RMS threshold.
-
-The uncertainty of this model was then quantified using a Monte‑Carlo simulation, which produced a sampling distribution of the exceedance probability across 5000 independent realizations of the GEVS vibration environment. The results are summarized below:
-
 \begin{itemize}
-    \item Across 5000 simulated GEVS vibration tests, we are 95\% confident that the average probability of an exceedance event occurring within a 10‑minute window lies between \(5.6\times10^{-7}\) and \(5.8\times10^{-7}\).
-    \item We are 95\% confident that between 90.6\% and 92.1\% of all tests will exhibit fewer than one exceedance per million samples.
-    \item Using 5× the GEVS RMS value as a design threshold therefore provides a conservative and statistically justified estimate of the maximum forces that a device under test is expected to experience.
+    \item The per-sample probability of exceeding $k\sigma$ is not the probability that a test exceeds $k\sigma$. For the GEVS input ($\sigma=14.14\,g$, $\nu_0=870$~Hz), $|x|$ reaches $5\sigma$ at least once in about 54\% of 2-minute qualification tests (98\% over 10 minutes), and the expected maximum input is about $5.05\sigma$. A ``$5\times$ input RMS'' threshold is therefore close to the typical maximum input, not a conservative bound.
+    \item Hardware is loaded by its response. For a $Q=10$ SDOF component with $f_n$ in the GEVS band, Miles' equation and numerical integration give response RMS values up to about 44~$g$ (near $f_n=800$~Hz), as much as three times the input RMS.
+    \item The expected maximum response in a 2-minute test is about $4.5$--$5\sigma_y$, which depends weakly (logarithmically) on $f_nT$. This was confirmed by Monte Carlo simulation and Vanmarcke's clumping-corrected extreme-value distribution. In absolute terms it reaches roughly 209~$g$ for a 1~kHz, $Q=10$ component, well above $5\times$ the input RMS.
+    \item Design loads should be derived from the response RMS. Use a duration-dependent peak factor (Eq.~\ref{eq:davenport}) where peak sensitivity matters, the conventional $3\sigma_y$ load with an appropriate factor of safety for ductile strength checks, and a fatigue analysis (e.g.\ Steinberg's three-band method) for life, rather than any multiple of the input RMS.
 \end{itemize}
 
 \newpage
@@ -393,6 +477,20 @@ Multiplying both sides by $\Delta f$:
 \displaystyle \sum_{k=0}^{N/2}S_1[k]\Delta f=\sum_{k=0}^{N-1}S_2[k] \Delta f = \sigma^2\\
 \therefore \sigma^2 = \displaystyle \sum_{k=0}^{N/2}S_1[k]\Delta f \text{, q.e.d.}
 \end{gather}
+
+\subsection{Integral of the SDOF transmissibility}
+With $r=f/f_n$ and $df = f_n\,dr$,
+\begin{equation}
+\int_0^\infty |H(f)|^2 df = f_n\int_0^\infty \frac{1+(2\zeta r)^2}{(1-r^2)^2+(2\zeta r)^2}\,dr.
+\end{equation}
+The standard result $\int_0^\infty \frac{dr}{(1-r^2)^2+(2\zeta r)^2} = \frac{\pi}{4\zeta}$ handles the first term. The second term contributes $\int_0^\infty \frac{4\zeta^2 r^2\,dr}{(1-r^2)^2+(2\zeta r)^2} = \pi\zeta$. Hence
+\begin{equation}
+\int_0^\infty |H(f)|^2 df = f_n\left(\frac{\pi}{4\zeta}+\pi\zeta\right) = \frac{\pi}{2}f_n Q\left(1+\frac{1}{Q^2}\right) \approx \frac{\pi}{2} f_n Q \quad (Q\gg1),
+\end{equation}
+which, multiplied by a locally flat $S_{xx}(f_n)$, gives Miles' equation (Eq.~\ref{eq:miles}).
+
+\subsection{Davenport's expected maximum}
+If $N$ high-level crossings in $[0,T]$ are Poisson with mean $n e^{-k^2/2}$ ($n=2\nu_0T$), then $P(\max<k\sigma)=\exp(-ne^{-k^2/2})$. Substituting $k^2/2=\ln n + w$ gives $P(\max<k\sigma) = \exp(-e^{-w})$, so $w$ follows a standard Gumbel distribution with $E[w]=0.5772$ (the Euler--Mascheroni constant). Expanding $k=\sqrt{2(\ln n + w)}\approx\sqrt{2\ln n}+w/\sqrt{2\ln n}$ and taking expectations gives Eq.~\ref{eq:davenport} \cite{Davenport1964}.
 
 \subsection{Bibliography}
 \begingroup
